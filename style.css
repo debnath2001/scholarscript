@@ -109,3 +109,35 @@ body:has(.focus),body:has(dialog[open]){overflow:hidden}
 @media(max-width:700px){
 main{width:92%;padding-top:24px}.bar{width:94%}.brand{font-size:1.32rem;gap:4px}.brand img{width:28px}#connect{font-size:.8rem;padding:7px;gap:5px}#settings{padding:5px}nav{gap:0;justify-content:space-around}nav button{font-size:.825rem;gap:5px;padding:3px 3px 0}nav i svg{width:16px}.editors{grid-template-columns:1fr}.heading{margin-bottom:18px;flex-wrap:wrap;gap:6px 14px;justify-content:space-between}h1{font-size:2rem}#save{font-size:.755rem;padding-top:4px}.editor{height:370px}.cap{height:54px}.controls{padding:15px;gap:14px 9px;margin-bottom:15px}.controls label span{font-size:.78rem}select,#rewrite{font-size:.9rem}#rewrite{min-height:44px;padding:9px;gap:5px}.paper textarea{padding:17px}#example{left:16px}#integrity{margin-top:15px}summary{padding:16px;gap:12px;flex-wrap:wrap}.results{order:3;width:100%;gap:6px;flex-wrap:wrap}#upload{font-size:.84rem;gap:6px}.under{flex-wrap:wrap}.under button{padding:8px 3px}.item{padding:16px}dialog{padding:18px}.row{gap:6px}.outline,.primary{padding:9px 11px}#wave{width:112%}}
 @media(max-width:390px){nav i,#connect i,#rewrite i{display:none}.controls{padding:12px 8px}.controls label:nth-child(2){padding-left:9px}.cap h2{font-size:1rem}.base button{padding:4px}}
+.toolbox{margin:0 0 20px;overflow:hidden}
+.toolbox .controls{margin:0}
+.modelbar{display:flex;align-items:center;gap:14px;padding:11px 23px;border-bottom:1px solid var(--line);background:linear-gradient(105deg,#fcfbff,white)}
+.modelbar label{display:flex;align-items:center;gap:11px;color:#535774;font-size:.92rem}
+.modelbar i{color:var(--accent)}
+#engine{width:clamp(180px,22vw,300px);font-size:.94rem;font-weight:600;padding:5px 25px 5px 8px}
+#keyHint{font-size:.83rem;background:var(--pale);padding:4px 10px;border-radius:18px}
+#compareModels{margin-left:auto;color:#5438bd;font-weight:600;border-color:#d9d1f4}
+.pair,.choices,.compareGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pair label,.choices>*{min-width:0}
+#keyLink{font-weight:400}
+.choiceGroup{padding:8px 11px 12px;border:1px solid var(--line);border-radius:12px}
+.choiceGroup strong{font-size:.92rem}
+.choiceGroup button{padding:6px 2px;font-size:.83rem}
+.modelChoice{display:flex;align-items:center;font-weight:500;padding:5px 0;gap:9px;cursor:pointer}
+.modelChoice input{width:16px;height:16px;margin:0;accent-color:var(--accent);flex-shrink:0}
+.modelChoice:has(input:disabled){color:#787d90;cursor:default}
+.wide{width:min(96vw,1360px);padding:20px 26px}
+.wide #body{gap:12px}
+.compareGrid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+.compareGrid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.resultCard{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:13px;gap:12px;padding:16px;background:linear-gradient(#f7f6ff,#fff 105px)}
+.resultCard .results{gap:6px;flex-wrap:wrap}
+.resultCard .results span{font-size:.79rem;padding:5px 10px}
+.resultCard .primary{align-self:flex-start;margin-top:auto}
+.compareText{white-space:pre-wrap;max-height:40vh;overflow:auto;font:1.1rem/1.6 var(--serif);padding-right:6px}
+.wide summary{display:list-item;list-style:revert;color:var(--accent);padding:6px 0;font-size:.9rem;font-weight:500}
+.wide summary::-webkit-details-marker{display:inline}
+.sourceText .compareText{padding:12px;background:#f7f8fc;max-height:24vh}
+.toolbox+.note{margin-bottom:14px}
+@media(max-width:900px){.compareGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.modelbar{padding:10px 14px;gap:8px;flex-wrap:wrap}.modelbar label{gap:6px}}
+@media(max-width:700px){.wide{padding:15px}.compareGrid,.compareGrid.two{grid-template-columns:minmax(0,1fr)}#engine{flex:1;width:auto;min-width:55%}.modelbar{padding:10px 12px}#compareModels{font-size:.83rem;padding:7px 9px}#keyHint{font-size:.78rem}.modelbar label{font-size:.84rem}.toolbox{margin-bottom:14px}.resultCard{padding:13px}.choices,.pair{grid-template-columns:1fr}.choiceGroup{padding:5px 10px}.choiceGroup .modelChoice{padding:4px 0}.wide .compareText{max-height:44vh}}

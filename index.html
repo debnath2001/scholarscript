@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://generativelanguage.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://generativelanguage.googleapis.com https://api.groq.com https://api.moonshot.ai https://openrouter.ai; base-uri 'none'; form-action 'none'">
 <title>ScholarScript · Academic writing studio</title>
 <link rel="icon" href="mark.svg">
-<link rel="stylesheet" href="style.css">
-<script src="core.js" defer></script>
-<script src="app.js" defer></script>
+<link rel="stylesheet" href="style.css?v=3">
+<script src="core.js?v=3" defer></script>
+<script src="app.js?v=3" defer></script>
 </head>
 <body>
 <header><div class="bar">
@@ -19,17 +19,25 @@
 <button data-page="profiles"><i data-icon="profiles"></i>Style profiles</button>
 <button data-page="history"><i data-icon="history"></i>History</button>
 </nav>
-<div class="tools"><button id="connect" class="outline"><i data-icon="key"></i><span id="apiState">Connect Gemini</span></button><button id="settings" title="Settings and backups" aria-label="Settings and backups"><i data-icon="gear"></i></button></div>
+<div class="tools"><button id="connect" class="outline"><i data-icon="key"></i><span id="apiState">API keys</span></button><button id="settings" title="Settings and backups" aria-label="Settings and backups"><i data-icon="gear"></i></button></div>
 </div></header>
 <div class="sky" aria-hidden="true"><svg id="wave" viewBox="0 0 1200 300" preserveAspectRatio="none"></svg></div>
 <main>
 <div class="heading"><h1 id="title">Writing studio</h1><div id="save" role="status"><i data-icon="cloud"></i><span id="saveText">Opening local workspace…</span></div></div>
 <section id="studio">
-<div class="panel controls">
+<div class="panel toolbox">
+<div class="modelbar">
+<label for="engine"><i data-icon="chip"></i>Model</label>
+<select id="engine" aria-label="Writing model"></select>
+<button id="keyHint" class="link">Add key</button>
+<button class="outline" id="compareModels"><i data-icon="split"></i>Compare models</button>
+</div>
+<div class="controls">
 <label><i data-icon="profiles"></i><span>Writing profile</span><select id="profile" aria-label="Writing profile"></select></label>
 <label><i data-icon="book"></i><span>Writing mode</span><select id="mode" aria-label="Writing mode"><option>Academic editing</option><option>Notes to prose</option><option>Critical review</option><option>Introduction</option><option>Methods</option><option>Results</option><option>Discussion</option></select></label>
 <label><i data-icon="sliders"></i><span>Edit intensity</span><select id="level" aria-label="Edit intensity"><option>Light</option><option selected>Balanced</option><option>Substantial</option></select></label>
 <button class="primary" id="rewrite"><i data-icon="spark"></i><span id="verb">Rewrite text</span></button>
+</div>
 </div>
 <div class="editors">
 <article class="panel editor" id="left">
@@ -59,7 +67,7 @@
 </article>
 </div>
 <details class="panel" id="integrity"><summary><h2><i data-icon="shield"></i>Integrity check</h2><div class="results"><span id="citations">Citations</span><span id="numbers">Numbers</span></div><i data-icon="chevron"></i></summary><div id="audit"></div></details>
-<div class="under"><button id="quick" title="Apply basic wording and spacing edits on this device"><i data-icon="wand"></i>Quick polish without Gemini</button><button id="backup"><i data-icon="archive"></i>Back up workspace</button></div>
+<div class="under"><button id="quick" title="Apply basic wording and spacing edits on this device"><i data-icon="wand"></i>Quick polish offline</button><button id="backup"><i data-icon="archive"></i>Back up workspace</button></div>
 </section>
 <section id="profiles" hidden>
 <div class="row between wrap"><p>Build an editable style guide from writing samples. Profiles stay in this browser.</p><div class="row"><button id="profileImport" class="outline"><i data-icon="upload"></i>Import</button><button class="primary" id="new"><i data-icon="plus"></i>New profile</button></div></div>

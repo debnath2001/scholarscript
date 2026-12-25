@@ -2,6 +2,8 @@
 (()=>{
 const $=id=>document.getElementById(id),core=ScholarCore;
 const paths={
+ chip:'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3',
+ split:'M3 4h7v16H3zM14 4h7v16h-7z',
  pen:'M14 5l5 5M4 15L16 3q1-1 2 0l3 3q1 1 0 2L9 20l-6 1zM13 21h8',
  profiles:'M3 5h7l2 2h9v13H3zM7 11h10M7 15h6',
  history:'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2',
@@ -34,22 +36,23 @@ for(let j=0;j<38;j++){
   ribbon+='<path fill="none" stroke="'+(j<18?'#9883ed':'#b69ae8')+'" stroke-opacity=".36" stroke-width=".9" d="M0 '+(115+70*t)+' C315 '+(40+200*t)+' 433 '+(200-220*t)+' 700 '+(86-40*t)+' S975 '+(-40+290*t)+' 1220 '+(28-125*t)+'"/>';
 }
 $('wave').innerHTML=ribbon;
-const initial=()=>({format:'ScholarScript-1',draft:'',revision:'',profile:'default',mode:'Academic editing',level:'Balanced',model:'',profiles:[],history:[],generation:0});
+const initial=()=>({format:'ScholarScript-1',draft:'',revision:'',profile:'default',mode:'Academic editing',level:'Balanced',model:'',engine:'flash',routerModel:'',profiles:[],history:[],generation:0});
 const builtIn={id:'default',name:'Academic default',guide:'Use clear, restrained academic language. Lead with evidence, vary sentence length and keep the strength of each claim proportional to the evidence.',samples:''};
-let state=initial(),db,key='',locked=false,writing=0,toastTimer,busy=false,controller;
+let state=initial(),db,locked=false,writing=0,toastTimer,busy=false,controller;
 let statusBefore='';
 function message(s){clearTimeout(toastTimer);$('toast').textContent=s;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,4700)}
 function status(t,bad=false){$('saveText').textContent=t;$('save').classList.toggle('danger',bad);statusBefore=t}
 function node(tag,value,cls){const n=document.createElement(tag);if(value!==undefined)n.textContent=value;if(cls)n.className=cls;return n}
 function action(label,fn,cls){let b=node('button',label,cls);b.onclick=fn;return b}
 function show(title,html){
+  $('modal').classList.remove('wide');
   $('modalTitle').textContent=title;$('body').innerHTML=html+'<p role="alert" id="error" class="danger" hidden></p>';icons($('body'));
   if(!$('modal').open)$('modal').showModal();
 }
 function problem(msg){if(!$('modal').open)return message(msg);$('error').hidden=false;$('error').textContent=msg;$('error').scrollIntoView({block:'nearest'})}
 const close=()=>$('modal').close();
 $('close').onclick=close;
-$('modal').onclose=()=>{if(!$('modal').open){$('body').replaceChildren();if(activeJob==='style'||activeJob==='test')controller?.abort()}};
+$('modal').onclose=()=>{if(!$('modal').open){$('body').replaceChildren();if(activeJob==='style'||activeJob==='test'||activeJob==='compare')controller?.abort()}};
 function download(name,content,type='application/json'){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
@@ -76,6 +79,7 @@ function openDesk(){return new Promise((resolve,reject)=>{
 })}
 const active=()=>state.profiles.find(p=>p.id===state.profile)||builtIn;
 function updateOptions(){
+  syncModels();
   $('profile').replaceChildren(...[builtIn,...state.profiles].map(p=>new Option(p.name,p.id)),new Option('+ Create profile…','new'));
   $('profile').value=active().id;$('mode').value=state.mode;$('level').value=state.level;
   if($('verb'))$('verb').textContent=state.mode==='Notes to prose'?'Write prose':'Rewrite text';
@@ -145,12 +149,12 @@ $('download').onclick=()=>download('revision.md',state.revision,'text/markdown')
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(state.revision);message('Copied revision.')}catch{$('revision').select();message('Press Ctrl+C or ⌘C to copy the selected text.')}};
 function collapse(){
   document.querySelectorAll('.editor.focus').forEach(el=>{el.classList.remove('focus');const b=el.querySelector('.expand');b.title=b.getAttribute('aria-label');b.innerHTML='<i data-icon="expand"></i>';icons(b);b.focus()});
-  document.querySelectorAll('header,main>div,.controls,.editor,#integrity,.under').forEach(n=>n.inert=false);
+  document.querySelectorAll('header,main>div,.toolbox,.editor,#integrity,.under').forEach(n=>n.inert=false);
 }
 document.querySelectorAll('.expand').forEach(b=>b.onclick=()=>{
   const el=b.closest('.editor');if(el.classList.contains('focus'))return collapse();
   el.classList.add('focus');b.title='Close expanded editor';b.innerHTML='<i data-icon="x"></i>';icons(b);
-  document.querySelectorAll('header,main>div,.controls,.editor:not(.focus),#integrity,.under').forEach(n=>n.inert=true);
+  document.querySelectorAll('header,main>div,.toolbox,.editor:not(.focus),#integrity,.under').forEach(n=>n.inert=true);
   el.querySelector('textarea').focus();
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal').open)collapse()});
@@ -165,117 +169,331 @@ $('quick').onclick=()=>{
   if(busy)return message('Finish or cancel the current request first.');
   if(!state.draft.trim())return message('Add a draft or try the example first.');
   const t=core.polish(state.draft);
-  if(t===state.draft)return message('No basic spacing or wordiness fixes found. Connect Gemini for deeper editing.');
+  if(t===state.draft)return message('No basic spacing or wordiness fixes found. Choose a model for deeper editing.');
   applyRevision(t,'Local polish');
 };
-// Model selection and connection status only live in this tab.
-let resolvedModel='',activeJob='';
-function forgetKey(){
-  controller?.abort();key='';resolvedModel='';
-  if($('secret'))$('secret').value='';
-  $('apiState').textContent='Connect Gemini';
+// Only non-secret model preferences enter the persistent workspace.
+const {providers,catalog,modelSpec}=core;
+const keys=new Map(),verified=new Map();
+let activeJob='',comparison=null;
+const providerOf=id=>catalog[id][0];
+function modelName(id){
+  try{return modelSpec(id,state).label}catch{return catalog[id][1]}
 }
-function geminiDialog(){
-  if(busy)return message('Finish or cancel the current request before changing your key.');
-  show('Connect Gemini',
-    '<p>Enter a restricted <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio key</a>. It stays in memory until you reload, leave this site or disconnect.</p>'+
-    '<label>Gemini API key<input id="secret" type="password" autocomplete="off" placeholder="Paste your API key" spellcheck="false"></label>'+
-    '<label>Model ID (optional)<input id="model" placeholder="Automatic · stable Gemini Flash" spellcheck="false"></label>'+
+function modelOptions(target,selected,filter){
+  target.replaceChildren();
+  for(const [pid,provider] of Object.entries(providers)){
+    if(filter&&filter!==pid)continue;
+    const group=node('optgroup');group.label=provider.name;
+    for(const [id,[owner,name]] of Object.entries(catalog))if(pid===owner)
+      group.append(new Option(filter?name:modelName(id),id));
+    target.append(group);
+  }
+  target.value=selected;
+}
+function syncModels(){
+  if(!Object.hasOwn(catalog,state.engine))state.engine='flash';
+  modelOptions($('engine'),state.engine);
+  const provider=providers[providerOf(state.engine)].name;
+  $('apiState').textContent='API keys'+(keys.size?' · '+keys.size:'');
+  $('keyHint').textContent=provider+' · '+(verified.has(state.engine)?'Verified':keys.has(providerOf(state.engine))?'Key set':'Add key');
+  $('keyHint').title='Manage '+provider+' connection';
+}
+function selectModel(id){
+  state.engine=id;syncModels();save();
+}
+function forgetKey(){
+  controller?.abort();keys.clear();verified.clear();comparison=null;
+  if($('secret'))$('secret').value='';
+  syncModels();
+}
+function clearProvider(pid){
+  keys.delete(pid);
+  for(const id of verified.keys())if(providerOf(id)===pid)verified.delete(id);
+}
+function configuration(id,secret,settings){
+  const provider=providerOf(id);
+  const key=secret??keys.get(provider);
+  if(!key||/\s/.test(key))throw Error('Add your '+providers[provider].name+' key first.');
+  const guessed=/^gsk_/.test(key)?'groq':/^sk-or-/.test(key)?'router':/^AIza/.test(key)?'google':null;
+  if(guessed&&guessed!==provider)throw Error('This looks like a '+providers[guessed].name+' key. Check the provider.');
+  const config=settings||{model:id==='flash'?(verified.get(id)||state.model):state.model,routerModel:state.routerModel};
+  modelSpec(id,config);
+  return {id,settings:config,key};
+}
+function connectionDialog(start=state.engine,back=false){
+  if(busy)return message('Finish or cancel the current request before changing keys.');
+  show('API keys',
+    '<p class="meta">Add one key per provider. Keys stay in this tab until you reload, leave or disconnect. Use a trusted device.</p>'+
+    '<div class="pair"><label>Provider<select id="provider"></select></label><label>Model<select id="keyModel"></select></label></div>'+
+    '<label id="modelRow">Model ID<input id="model" autocomplete="off" spellcheck="false"></label>'+
+    '<label><span class="row between"><span id="keyName"></span><a id="keyLink" target="_blank" rel="noopener noreferrer">Get a key</a></span><input id="secret" type="password" autocomplete="off" spellcheck="false"></label>'+
     '<div class="row wrap"><button class="outline link" id="testKey"><i data-icon="key"></i>Test API key</button><small>Uses one short generation</small></div>'+
-    '<p class="note" id="testStatus" role="status">The test asks Gemini to reply OK. Your draft and samples stay here.</p>'+
-    '<p class="meta">Requests go directly to Google. Rewriting sends your draft, guide and statistics. Analysis sends samples. Only share authorized material. Google’s <a target="_blank" rel="noopener noreferrer" href="https://ai.google.dev/gemini-api/terms">terms</a> and charges may apply.</p>'+
+    '<p class="note" id="testStatus" role="status"></p><p class="meta" id="terms"></p>'+
     '<div class="row between wrap"><button id="disconnect" class="danger">Disconnect</button><button id="useKey" class="primary">Use for this tab</button></div>');
-  const input=$('secret'),model=$('model'),test=$('testKey'),use=$('useKey'),status=$('testStatus');
-  const info='The test asks Gemini to reply OK. Your draft and samples stay here.';
-  let verified='';
-  model.value=state.model;$('disconnect').hidden=!key;
-  if(key)input.placeholder='Key in memory · paste to replace';
-  function feedback(text,kind='note'){status.textContent=text;status.className=kind}
-  if(key&&resolvedModel)feedback('Last successful model · '+resolvedModel+'. Test again to check current access.');
-  input.oninput=model.oninput=()=>{verified='';$('error').hidden=true;feedback(info)};
+  const input=$('secret'),model=$('model'),test=$('testKey'),use=$('useKey'),feedback=$('testStatus'),pid=$('provider'),choice=$('keyModel');
+  let tested='';
+  for(const [id,p] of Object.entries(providers))pid.add(new Option(p.name+(keys.has(id)?' · Key set':''),id));
+  function notify(text,kind='note'){feedback.textContent=text;feedback.className=kind}
+  function clearTest(){
+    tested='';
+    notify('The test asks for a short reply. It never sends your writing.');
+  }
+  function changeModel(){
+    clearTest();
+    const id=choice.value;
+    $('modelRow').hidden=id!=='other'&&id!=='flash';
+    model.placeholder=id==='other'?'organization/model:free':'Optional · automatic Flash selection';
+    model.value=(id==='other'?state.routerModel:state.model)||'';
+    if(verified.has(id)&&!input.value)notify('Last successful request · '+verified.get(id));
+  }
+  function switchProvider(id){
+    const owner=providerOf(id),p=providers[owner];
+    pid.value=owner;modelOptions(choice,id,owner);
+    input.value='';input.placeholder=keys.has(owner)?'Key saved in this tab · paste to replace':'Paste your '+p.name+' API key';
+    $('keyName').textContent=p.name+' API key';$('keyLink').href=p.url;
+    $('disconnect').hidden=!keys.has(owner);
+    $('terms').textContent=({google:'Gemini Flash is selected automatically unless you specify a model.',groq:'One Groq key works for Qwen and both GPT-OSS models, subject to account limits.',kimi:'Kimi uses the paid international Moonshot API. A chat subscription does not cover these calls.',router:'OpenRouter sends text to downstream providers. Free router can select a different model on each request. Custom models may cost money.'})[owner]+' Requests go directly from your browser and may use paid quota.';
+    changeModel();
+  }
+  switchProvider(start);
+  pid.onchange=()=>switchProvider(Object.keys(catalog).find(id=>providerOf(id)===pid.value));
+  choice.onchange=changeModel;
+  input.oninput=model.oninput=clearTest;
   function read(){
-    const secret=input.value.trim()||key,m=model.value.trim();
-    if(!secret||/\s/.test(secret)){feedback('Enter an API key without spaces.','danger');input.focus();return}
-    if(m&&!/^gemini-[a-z0-9._-]+$/i.test(m)){feedback('Use a model ID beginning with gemini- or leave it blank.','danger');model.focus();return}
-    return {secret,m};
+    try{
+      const id=choice.value;
+      const settings={model:id==='flash'?model.value.trim():state.model,routerModel:id==='other'?model.value.trim():state.routerModel};
+      return configuration(id,input.value.trim()||undefined,settings);
+    }catch(e){notify(e.message,'danger')}
   }
   test.onclick=async()=>{
     if(activeJob==='test'){controller.abort();return}
     if(busy)return;
-    const pair=read();if(!pair)return;
-    verified='';input.disabled=model.disabled=use.disabled=true;
+    const config=read();if(!config)return;
+    tested='';input.disabled=model.disabled=pid.disabled=choice.disabled=use.disabled=true;
     const start=performance.now();
     try{
-      const res=await callGemini(test,'test',undefined,{key:pair.secret,model:pair.m,progress:status});
+      const res=await single(test,'test',undefined,config,feedback);
       if(!res||!test.isConnected)return;
-      verified=res.model;
-      feedback('✓ Key works · '+verified+' replied in '+((performance.now()-start)/1000).toFixed(1)+' s. Select “Use for this tab” to continue.','note');
-    }finally{input.disabled=model.disabled=use.disabled=false}
+      tested=res.model;
+      notify('✓ Key works · '+tested+' replied in '+((performance.now()-start)/1000).toFixed(1)+' s. Choose “Use for this tab” to save this connection.');
+    }finally{input.disabled=model.disabled=pid.disabled=choice.disabled=use.disabled=false}
   };
   use.onclick=()=>{
-    const pair=read();if(!pair||busy)return;
-    resolvedModel=verified;key=pair.secret;state.model=pair.m;input.value='';save();
-    $('apiState').textContent=verified?'Gemini connected':'Gemini settings';
-    close();message(verified?'Connected to '+verified+'.':'Key set for this tab. Test it anytime in Gemini settings.');
+    const config=read();if(!config||busy)return;
+    const owner=pid.value,id=config.id;
+    if(config.key!==keys.get(owner))clearProvider(owner);
+    if(state.model!==config.settings.model||state.routerModel!==config.settings.routerModel){verified.delete(id);comparison=null}
+    Object.assign(state,config.settings);keys.set(owner,config.key);
+    if(tested)verified.set(id,tested);
+    input.value='';selectModel(id);if(back){if(!lastPicks.includes(id))lastPicks.push(id);return showChooser()}close();message(providers[owner].name+' key set. You can add another provider under API keys.');
   };
-  $('disconnect').onclick=()=>{forgetKey();close();message('Key removed from this tab.')};
+  $('disconnect').onclick=()=>{
+    controller?.abort();clearProvider(pid.value);input.value='';syncModels();close();message('Key removed from this tab.');
+  };
 }
-$('connect').onclick=geminiDialog;
-async function callGemini(button,task,payload,options={}){
-  if(busy)return;
-  busy=true;activeJob=task;
-  const current=controller=new AbortController(),{signal}=current;
-  const isTest=task==='test',start=performance.now(),limit=isTest?20:120;
-  const timer=setTimeout(()=>current.abort(new DOMException('Timeout','TimeoutError')),limit*1000);
-  const progress=options.progress||node('p','','note');
-  if(!options.progress){
-    progress.setAttribute('role','status');
-    if(task==='write')document.querySelector('.controls').after(progress);
-    else button.parentElement.after(progress);
-  }
-  const old=button.innerHTML;
-  button.textContent=isTest?'Cancel test':'Cancel request';
-  const cancel=()=>current.abort();
-  if(!isTest)button.addEventListener('click',cancel);
-  let step='Connecting to Google';
-  const elapsed=()=>Math.floor((performance.now()-start)/1000);
-  function paint(){
-    progress.className='note';
-    progress.textContent=step+' · '+elapsed()+' s of '+limit+' s time limit';
-  }
+$('connect').onclick=$('keyHint').onclick=()=>connectionDialog();
+$('engine').onchange=()=>{
+  const id=$('engine').value;
+  if(id==='other'&&!state.routerModel){syncModels();connectionDialog(id);return}
+  selectModel(id);
+};
+function setBusy(task){
+  activeJob=task;busy=!!task;
+  for(const id of ['engine','keyHint','connect','compareModels'])$(id).disabled=busy;
+}
+async function timed(config,task,payload,parent,paint){
+  const start=performance.now(),limit=task==='test'?20:120,current=new AbortController();
+  const stop=()=>current.abort();
+  if(parent.aborted)stop();else parent.addEventListener('abort',stop,{once:true});
+  const timeout=setTimeout(()=>current.abort(new DOMException('Timeout','TimeoutError')),limit*1000);
+  let step='Connecting';
+  const tick=()=>paint(step+' · '+Math.floor((performance.now()-start)/1000)+' s / '+limit+' s');
+  const interval=setInterval(tick,1000);
   function onStage(stage,m){
-    step=stage==='discover'?'Finding a Gemini model':(isTest?'Testing ':task==='style'?'Analyzing with ':'Rewriting with ')+m;
-    paint();
+    step=stage==='discover'?'Finding a Gemini model':(task==='test'?'Testing ':task==='style'?'Analyzing with ':'Rewriting with ')+m;
+    tick();
   }
-  const interval=setInterval(paint,1000);
   try{
-    const result=await core.gemini({key:options.key??key,model:options.model??(resolvedModel||state.model),task,payload,signal,onStage});
-    if(signal.aborted)return;
-    if(!isTest){resolvedModel=result.model;$('apiState').textContent='Gemini connected'}
-    return result;
+    const res=await core.generate({...config,task,payload,signal:current.signal,onStage});
+    current.signal.throwIfAborted();
+    if(task!=='test'){verified.set(config.id,res.model);syncModels()}
+    return {...res,seconds:((performance.now()-start)/1000).toFixed(1)};
   }catch(err){
-    const detail=signal.aborted?(signal.reason?.name==='TimeoutError'?'No reply within '+limit+' seconds. Check your connection or try another model.':'Request cancelled.'):err.message;
-    if(!isTest&&!signal.aborted){resolvedModel='';$('apiState').textContent='Gemini settings'}
-    if(isTest){progress.className='danger';progress.textContent=detail}
-    else if(button.isConnected)problem(detail);
+    if(current.signal.aborted)throw Error(current.signal.reason?.name==='TimeoutError'?'No reply within '+limit+' seconds. Try shorter text or another model.':'Request cancelled.');
+    if(task!=='test'){verified.delete(config.id);syncModels()}
+    throw err;
+  }finally{clearTimeout(timeout);clearInterval(interval);parent.removeEventListener('abort',stop)}
+}
+async function single(button,task,payload,config,progress){
+  if(busy)return;
+  try{config=config||configuration(state.engine)}catch(e){problem(e.message);return}
+  setBusy(task);controller=new AbortController();
+  const info=progress||node('p','','note');
+  if(!progress){
+    info.setAttribute('role','status');
+    if(task==='write')document.querySelector('.toolbox').after(info);
+    else button.parentElement.after(info);
+  }
+  const old=button.innerHTML;button.textContent=task==='test'?'Cancel test':'Cancel request';
+  try{
+    return await timed(config,task,payload,controller.signal,t=>{info.className='note';info.textContent=t});
+  }catch(e){
+    if(progress){info.className='danger';info.textContent=e.message}
+    else if(button.isConnected)problem(e.message);
   }finally{
-    clearInterval(interval);clearTimeout(timer);busy=false;controller=null;activeJob='';
-    button.removeEventListener('click',cancel);button.innerHTML=old;
-    if(!options.progress)progress.remove();
+    setBusy('');controller=null;button.innerHTML=old;
+    if(!progress)info.remove();
     if(task==='write')updateOptions();
   }
 }
-$('rewrite').onclick=async()=>{
-  if(busy)return;
-  if(!state.draft.trim())return message('Add a draft or notes first.');
-  if(!key)return geminiDialog();
-  if(state.draft.length>40000)return message('Work in sections of 40,000 characters or fewer.');
+function makeInput(){
   const p=active(),draft=state.draft,revision=state.revision,mode=state.mode,level=state.level;
-  const res=await callGemini($('rewrite'),'write',{draft,guide:p.guide,measurements:p.samples?core.metrics(p.samples):undefined,mode:core.modes[state.mode],intensity:core.levels[state.level]});
+  return {payload:{draft,guide:p.guide,measurements:p.samples?core.metrics(p.samples):undefined,mode:core.modes[mode],intensity:core.levels[level]},
+    current:()=>state.draft===draft&&active()===p&&state.mode===mode&&state.level===level,
+    revision};
+}
+function ready(){
+  if(!state.draft.trim()){message('Add a draft or notes first.');$('draft').focus();return false}
+  if(state.draft.length>40000){message('Work in sections of 40,000 characters or fewer.');return false}
+  return true;
+}
+$('rewrite').onclick=async()=>{
+  if(activeJob==='write'){controller.abort();return}
+  if(busy||!ready())return;
+  if(!keys.has(providerOf(state.engine)))return connectionDialog();
+  const request=makeInput(),owner=providers[providerOf(state.engine)].name;
+  const res=await single($('rewrite'),'write',request.payload);
   if(!res)return;
-  if(state.draft!==draft||state.revision!==revision||active()!==p||state.mode!==mode||state.level!==level)return message('Your text or settings changed. Kept your edits.');
-  applyRevision(res.result,res.model);
+  if(!request.current()||state.revision!==request.revision)return message('Your text or settings changed. Kept your edits.');
+  applyRevision(res.result,owner+' · '+res.model);
 };
+let lastPicks=[];
+function showChooser(){
+  if(busy)return;
+  show('Compare models',
+    '<p>Choose two or more models. Each gets the same draft, style guide, sample statistics and editing instructions.</p>'+
+    '<div class="choices" id="choices"></div>'+
+    '<div class="note" id="cost" role="status"></div>'+
+    '<div class="row between wrap"><button id="backResults">Last results</button><button id="run" class="primary">Compare</button></div>');
+  $('modal').classList.remove('wide');
+  const available=Object.keys(catalog).filter(id=>id!=='other'||state.routerModel);
+  const enabled=available.filter(id=>keys.has(providerOf(id)));
+  const picks=new Set(lastPicks.length?lastPicks.filter(id=>enabled.includes(id)):[state.engine].filter(id=>enabled.includes(id)));
+  const checks=[];
+  const selected=()=>checks.filter(c=>c.checked&&!c.disabled).map(c=>c.value);
+  function update(){
+    const ids=selected();
+    const names=[...new Set(ids.map(id=>providers[providerOf(id)].name))];
+    const models=ids.map(id=>{const spec=modelSpec(id,state);return spec.provider+'/'+spec.model});
+    const duplicate=new Set(models).size<models.length;
+    $('run').disabled=ids.length<2||duplicate;
+    $('run').textContent=ids.length>=2?'Compare '+ids.length+' models':'Compare';
+    $('cost').textContent=duplicate?'Select distinct model IDs.':enabled.length<2?'Add a provider key to enable its models. One Groq key can run all three Groq models.':ids.length<2?'Select at least two models with keys set.':
+      qty(core.words(state.draft).length,'word')+' · '+ids.length+' requests to '+names.join(', ')+'. Each uses quota and may cost money. '+(names.includes('OpenRouter')?'OpenRouter also forwards the draft to its model providers. ':'')+'Only send material you can share.';
+  }
+  for(const [pid,p] of Object.entries(providers)){
+    const group=node('div',undefined,'choiceGroup'),top=node('div',undefined,'row between');
+    top.append(node('strong',p.name),action(keys.has(pid)?'Manage key':'Add key',()=>{
+      lastPicks=selected();
+      connectionDialog(available.find(id=>providerOf(id)===pid),true);
+    },'link'));
+    group.append(top);
+    for(const id of available.filter(id=>providerOf(id)===pid)){
+      const row=node('label',undefined,'modelChoice'),check=node('input');
+      check.type='checkbox';check.value=id;check.disabled=!enabled.includes(id);check.checked=picks.has(id);
+      check.onchange=update;checks.push(check);
+      row.append(check,node('span',modelName(id)+(id==='kimi'?' · Paid':'')));
+      group.append(row);
+    }
+    $('choices').append(group);
+  }
+  $('backResults').hidden=!comparison?.input.current();
+  $('backResults').onclick=()=>renderResults(comparison);
+  $('run').onclick=()=>{
+    if(!state.draft.trim())return problem('Enter a draft in the studio before comparing models.');
+    if(state.draft.length>40000)return problem('Compare a section of up to 40,000 characters.');
+    lastPicks=selected();startComparison(lastPicks);
+  };
+  update();
+}
+$('compareModels').onclick=()=>comparison?.input.current()?renderResults(comparison):showChooser();
+function fillCard(entry,session){
+  const card=entry.card;
+  card.replaceChildren();
+  const header=node('div',undefined,'row between wrap');
+  header.append(node('h2',modelName(entry.id)),node('small',providers[providerOf(entry.id)].name));
+  card.append(header);
+  if(entry.error){card.append(node('p',entry.error,'danger'));return}
+  if(!entry.response){entry.line=node('p','Waiting…','note');card.append(entry.line);return}
+  const {result,seconds,model}=entry.response;
+  const report=core.compare(session.input.payload.draft,result);
+  card.append(node('small',model+' · '+seconds+' s · '+qty(core.words(result).length,'word')));
+  const flags=node('div',undefined,'results');
+  const detail=node('details');detail.append(node('summary','Review changes'));
+  let changed=false;
+  for(const k of ['citations','numbers']){
+    const r=report[k],name=k==='citations'?'Citations':'Numbers',diff=r.missing.length+r.added.length;
+    flags.append(node('span',name+' · '+(diff?'Review':r.count?r.count+' matched':'None'),diff?'warn':r.count?'ok':''));
+    if(diff){
+      changed=true;
+      for(const [title,values] of [['Missing',r.missing],['Added',r.added]])if(values.length)detail.append(node('p',name+' · '+title+' · '+values.slice(0,25).join(' | ')+(values.length>25?' …':'')));
+    }
+  }
+  card.append(flags);
+  if(changed)card.append(detail);
+  const prose=node('div',result,'compareText');prose.tabIndex=0;
+  card.append(prose,action('Use this revision',()=>{
+    if(!session.input.current())return problem('The original or settings changed. Run a new comparison.');
+    if(busy)controller.abort();
+    if($('makeDefault').checked)selectModel(entry.id);
+    close();applyRevision(result,providers[providerOf(entry.id)].name+' · '+model);
+  },'primary'));
+}
+function renderResults(session){
+  show('Compare revisions',
+    '<div class="row between wrap"><p id="runStatus" role="status"></p><button class="outline" id="newComparison">Choose models</button></div>'+
+    '<details class="sourceText"><summary id="sourceLabel"></summary><div class="compareText" id="sourceText"></div></details>'+
+    '<div class="compareGrid" id="grid"></div>'+
+    '<label class="modelChoice"><input type="checkbox" id="makeDefault" checked>Use the chosen model for future edits</label>'+
+    '<small>Checks compare recognized strings only. Verify meaning, units and attribution. Picking a revision or closing this window stops pending requests. Completed alternatives remain available in this tab while the draft and settings match.</small>');
+  $('modal').classList.add('wide');
+  $('sourceLabel').textContent='Original · '+qty(core.words(session.input.payload.draft).length,'word')+' · '+state.mode+' · '+active().name;
+  $('sourceText').textContent=session.input.payload.draft;
+  $('grid').classList.toggle('two',session.entries.length===2||session.entries.length===4);
+  for(const entry of session.entries){
+    entry.card=node('article',undefined,'resultCard');
+    $('grid').append(entry.card);
+    fillCard(entry,session);
+  }
+  paintCount(session);
+}
+function paintCount(session){
+  if(!$('runStatus')||session!==comparison)return;
+  const done=session.entries.filter(e=>e.response).length,failed=session.entries.filter(e=>e.error).length;
+  const pending=session.entries.length-done-failed;
+  $('runStatus').textContent=done+' ready · '+pending+' pending'+(failed?' · '+failed+' unavailable':'');
+  $('newComparison').textContent=pending?'Stop pending':'Choose models';
+  $('newComparison').onclick=()=>pending?controller?.abort():showChooser();
+}
+async function startComparison(ids){
+  if(busy)return;
+  let entries;
+  try{entries=ids.map(id=>{configuration(id);return {id}})}catch(e){return problem(e.message)}
+  const session=comparison={entries,input:makeInput()};
+  setBusy('compare');controller=new AbortController();
+  const signal=controller.signal;
+  renderResults(session);
+  try{
+    await core.compareModels(ids,async id=>{
+      const entry=entries.find(e=>e.id===id);
+      try{entry.response=await timed(configuration(id),'write',session.input.payload,signal,t=>{entry.line.textContent=t})}
+      catch(e){entry.error=e.message}
+      if(comparison===session&&entry.card.isConnected){fillCard(entry,session);paintCount(session)}
+    });
+  }finally{setBusy('');controller=null;paintCount(session)}
+}
 function profiles(){
   const root=$('profileList');root.replaceChildren();
   for(const p of [...state.profiles,builtIn]){
@@ -299,12 +517,13 @@ function profileDialog(p){
   show(existing?'Edit profile':'New style profile',
     '<label>Profile name<input maxlength="80" id="pname" placeholder="e.g. Critical soil science review"></label>'+
     '<label>Writing samples<textarea rows="5" id="samples" placeholder="Paste one or more samples, or upload files below."></textarea></label>'+
-    '<div class="row between wrap"><button class="outline" id="files"><i data-icon="upload"></i>Add TXT or Markdown</button><input id="sampleFiles" type="file" hidden multiple accept=".txt,.md,.markdown"><button id="analyze" class="link"><i data-icon="spark"></i>Analyze with Gemini</button></div>'+
-    '<div class="note" id="metrics"></div><label>Style guide<textarea rows="4" id="guide" placeholder="Describe the tone and style, or let Gemini analyze your samples."></textarea></label>'+
-    '<p class="meta">Statistics are calculated here. Gemini analysis sends up to 40,000 characters of your samples to Google. You can save a profile without a key.</p>'+
+    '<div class="row between wrap"><button class="outline" id="files"><i data-icon="upload"></i>Add TXT or Markdown</button><input id="sampleFiles" type="file" hidden multiple accept=".txt,.md,.markdown"><button id="analyze" class="link"><i data-icon="spark"></i>Analyze style</button></div>'+
+    '<div class="note" id="metrics"></div><label>Style guide<textarea rows="4" id="guide" placeholder="Describe the tone and style, or let the selected model analyze your samples."></textarea></label>'+
+    '<p class="meta">Statistics are calculated here. <span id="analysisRecipient"></span> You can save a profile without a key.</p>'+
     '<div class="row end wrap"><button id="cancelProfile">Cancel</button><button class="primary" id="saveProfile">Save and use</button></div>');
   $('pname').value=existing?p.name:p?'My academic style':'';
   $('samples').value=p?.samples||'';$('guide').value=p?.guide||'';
+  $('analysisRecipient').textContent='Analysis sends up to 40,000 characters of samples to '+providers[providerOf(state.engine)].name+' using '+modelName(state.engine)+'.';
   const samples=$('samples'),guide=$('guide');
   function measure(){$('metrics').textContent=samples.value.trim()?stats(samples.value):'Add a sample to see sentence length, variation and vocabulary diversity.'}
   let pending;
@@ -321,11 +540,11 @@ function profileDialog(p){
     if(activeJob==='style'){controller.abort();return}
     if(busy)return;
     if(!samples.value.trim())return problem('Add some writing samples first.');
-    if(!key)return problem('Save this profile first, then connect Gemini and reopen the profile to analyze your samples.');
+    if(!keys.has(providerOf(state.engine)))return problem('Save this profile first, then add a key under API keys and reopen the profile.');
     const s=samples.value,g=guide.value;
-    if(g&&!confirm('Replace the current style guide with Gemini’s analysis?'))return;
+    if(g&&!confirm('Replace the current style guide with the selected model’s analysis?'))return;
     $('error').hidden=true;
-    const res=await callGemini($('analyze'),'style',{sample:s.slice(0,40000)});
+    const res=await single($('analyze'),'style',{sample:s.slice(0,40000)});
     if(res&&guide.isConnected&&guide.value===g&&samples.value===s)guide.value=res.result;
   };
   $('cancelProfile').onclick=close;
@@ -335,7 +554,7 @@ function profileDialog(p){
     if(busy)return problem('Wait for the request to finish or cancel it before saving.');
     const entry={id:existing?p.id:crypto.randomUUID(),name,guide:guide.value.trim(),samples:samples.value.trim()};
     if(existing)state.profiles[state.profiles.indexOf(p)]=entry;else state.profiles.unshift(entry);
-    state.profile=entry.id;save();updateOptions();close();page('studio');message('Profile selected. Gemini will use it for writing.');
+    state.profile=entry.id;save();updateOptions();close();page('studio');message('Profile selected. Your chosen model will use it for writing.');
   };
 }
 $('new').onclick=()=>profileDialog();
@@ -355,9 +574,9 @@ function history(){
   });
 }
 $('settings').onclick=()=>{
-  show('Workspace settings','<p>Your draft, revision, writing profiles and history are stored in this browser on this site. They normally survive closing the tab. Clearing site data, private browsing or storage eviction can remove them.</p><div class="note" id="summary"></div><p>Export a plain JSON backup before changing browsers or devices. It contains your writing samples and manuscripts. Keep it private. Your Gemini key is excluded.</p><div class="row wrap"><button class="primary" id="export">Export backup</button><button class="outline" id="restore">Restore backup</button></div><div class="row between wrap"><button id="apiSettings" class="link">Gemini settings</button><button id="reset" class="danger">Clear local workspace</button></div>');
+  show('Workspace settings','<p>Your draft, revision, writing profiles and history are stored in this browser on this site. They normally survive closing the tab. Clearing site data, private browsing or storage eviction can remove them.</p><div class="note" id="summary"></div><p>Export a plain JSON backup before changing browsers or devices. It contains your writing samples and manuscripts. Keep it private. All API keys are excluded.</p><div class="row wrap"><button class="primary" id="export">Export backup</button><button class="outline" id="restore">Restore backup</button></div><div class="row between wrap"><button id="apiSettings" class="link">API keys</button><button id="reset" class="danger">Clear local workspace</button></div>');
   $('summary').textContent=statusBefore+' · '+state.profiles.length+' custom profiles · '+state.history.length+' versions';
-  $('export').onclick=backup;$('restore').onclick=()=>pick('backup');$('apiSettings').onclick=geminiDialog;
+  $('export').onclick=backup;$('restore').onclick=()=>pick('backup');$('apiSettings').onclick=()=>connectionDialog();
   $('reset').onclick=()=>{
     if(locked||!db)return problem('Storage unavailable or changed. Reload before clearing.');
     if(!confirm('Permanently remove this site’s drafts, history, profiles and samples from this browser?'))return;
@@ -374,7 +593,7 @@ function validate(v){
   if(importing!=='backup'||v.format!=='ScholarScript-1'||!Object.hasOwn(core.modes,v.mode)||!Object.hasOwn(core.levels,v.level))throw Error();
   const profiles=v.profiles.map(prof),profile=profiles[v.profiles.findIndex(x=>x.id===v.profile)]?.id||'default';
   const versions=v.history.slice(0,40).map(x=>({draft:str(x.draft),revision:str(x.revision),profile:str(x.profile),source:str(x.source),at:Number(x.at),mode:Object.hasOwn(core.modes,x.mode)?x.mode:'Academic editing'}));
-  return {...initial(),draft:str(v.draft),revision:str(v.revision),profile,profiles,history:versions,mode:v.mode,level:v.level,model:/^gemini-[a-z0-9._-]+$/i.test(v.model)?v.model:'',generation:state.generation};
+  return {...initial(),draft:str(v.draft),revision:str(v.revision),profile,profiles,history:versions,engine:typeof v.engine==='string'&&Object.hasOwn(catalog,v.engine)?v.engine:'flash',routerModel:typeof v.routerModel==='string'&&/^[\w~.-]+\/[\w.:-]{1,128}$/.test(v.routerModel)?v.routerModel:'',mode:v.mode,level:v.level,model:/^gemini-[a-z0-9._-]+$/i.test(v.model)?v.model:'',generation:state.generation};
 }
 $('json').onchange=async e=>{
   try{
@@ -382,10 +601,10 @@ $('json').onchange=async e=>{
     const data=validate(JSON.parse(await file.text()));
     if(importing==='profile'){state.profiles.unshift(data);state.profile=data.id;save();updateOptions();profiles();message('Profile imported.');return}
     if(!confirm('Replace this workspace with the backup? Export your current work first if you want to keep it.'))return;
-    resolvedModel='';state=data;save();loadEditors();close();page('studio');message('Backup loaded.');
+    forgetKey();state=data;save();loadEditors();close();page('studio');message('Backup loaded.');
   }catch{problem('Choose a valid ScholarScript '+importing+' JSON file.')}finally{e.target.value=''}
 };
-window.addEventListener('pagehide',()=>{forgetKey();if($('secret'))close()});
+window.addEventListener('pagehide',()=>{forgetKey();if($('modal').open)close()});
 document.body.inert=true;
 openDesk().then(value=>{if(value)state=value;status(value?'Saved locally':'Autosave on')}).catch(()=>{locked=true;status('Storage unavailable. Export a backup.',true)}).finally(()=>{loadEditors();document.body.inert=false});
 })();
