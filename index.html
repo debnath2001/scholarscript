@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://generativelanguage.googleapis.com; base-uri 'none'; form-action 'none'">
+<title>ScholarScript · Academic writing studio</title>
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="style.css">
+<script src="core.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><div class="bar">
+<div class="brand"><img src="mark.svg" alt="" width="37" height="39">ScholarScript</div>
+<nav aria-label="Workspace">
+<button data-page="studio" class="active"><i data-icon="pen"></i>Writing studio</button>
+<button data-page="profiles"><i data-icon="profiles"></i>Style profiles</button>
+<button data-page="history"><i data-icon="history"></i>History</button>
+</nav>
+<div class="tools"><button id="connect" class="outline"><i data-icon="key"></i><span id="apiState">Connect Gemini</span></button><button id="settings" title="Settings and backups" aria-label="Settings and backups"><i data-icon="gear"></i></button></div>
+</div></header>
+<div class="sky" aria-hidden="true"><svg id="wave" viewBox="0 0 1200 300" preserveAspectRatio="none"></svg></div>
+<main>
+<div class="heading"><h1 id="title">Writing studio</h1><div id="save" role="status"><i data-icon="cloud"></i><span id="saveText">Opening local workspace…</span></div></div>
+<section id="studio">
+<div class="panel controls">
+<label><i data-icon="profiles"></i><span>Writing profile</span><select id="profile" aria-label="Writing profile"></select></label>
+<label><i data-icon="book"></i><span>Writing mode</span><select id="mode" aria-label="Writing mode"><option>Academic editing</option><option>Notes to prose</option><option>Critical review</option><option>Introduction</option><option>Methods</option><option>Results</option><option>Discussion</option></select></label>
+<label><i data-icon="sliders"></i><span>Edit intensity</span><select id="level" aria-label="Edit intensity"><option>Light</option><option selected>Balanced</option><option>Substantial</option></select></label>
+<button class="primary" id="rewrite"><i data-icon="spark"></i><span id="verb">Rewrite text</span></button>
+</div>
+<div class="editors">
+<article class="panel editor" id="left">
+<div class="cap"><h2><i data-icon="file"></i>Original text</h2><button id="upload"><i data-icon="upload"></i>Upload</button><button class="expand" title="Expand original text" aria-label="Expand original text"><i data-icon="expand"></i></button></div>
+<div class="paper">
+<textarea id="draft" aria-label="Original text" placeholder="Paste or type your draft here…" spellcheck="true"></textarea>
+<button id="example"><i data-icon="flask"></i>Try an example</button>
+</div>
+<div class="base"><span id="draftCount"></span><button id="clear" title="Clear original text" aria-label="Clear original text"><i data-icon="trash"></i></button></div>
+</article>
+<article class="panel editor" id="right">
+<div class="cap"><h2><i data-icon="spark"></i>Revised text</h2>
+<button id="copy" title="Copy revision" aria-label="Copy revision"><i data-icon="copy"></i></button><button id="download" title="Download Markdown" aria-label="Download Markdown"><i data-icon="download"></i></button><button class="expand" title="Expand revised text" aria-label="Expand revised text"><i data-icon="expand"></i></button></div>
+<div class="paper"><textarea id="revision" aria-label="Revised text" spellcheck="true"></textarea>
+<div id="empty">
+<svg viewBox="0 0 192 121" width="174" height="110" fill="none" aria-hidden="true">
+<defs><linearGradient id="ink" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#7064d8"/><stop offset="1" stop-color="#b7a4ff"/></linearGradient></defs>
+<ellipse cx="98" cy="62" rx="58" ry="46" fill="#f4f1ff" transform="rotate(-21 98 62)"/>
+<path d="M13 94C35 94 72 71 60 79S16 111 60 93S55 106 78 96Q91 91 95 94C106 100 135 96 172 96" stroke="#9482e2" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M81 84C77 70 83 56 96 43L94 57L102 38C113 27 135 18 157 14Q155 30 144 46L128 52L141 51Q126 68 115 73L105 72L111 76Q97 82 81 84" fill="url(#ink)"/>
+<path d="M81 84Q104 53 157 14L144 46L128 52L141 51Q126 68 115 73L105 72L111 76Z" fill="#7865d0" opacity=".42"/>
+<path d="M78 88Q109 46 148 22" stroke="white" stroke-width="2" stroke-linecap="round"/>
+<path d="M73 94Q90 69 112 52" stroke="#7661cc" stroke-width="2" stroke-linecap="round"/>
+<g fill="#b4a5ed"><path d="M57 26q0 11 10 12-10 0-10 12 0-12-10-12 10-1 10-12M151 67q0 8 7 9-7 0-7 8 0-8-7-8 7-1 7-9M77 13q0 6 5 7-5 0-5 6 0-6-5-6 5-1 5-7"/><circle cx="40" cy="59" r="2"/><circle cx="162" cy="49" r="2"/></g></svg>
+<span>Your revision will appear here</span></div></div>
+<div class="base"><span id="revisionCount"></span><button id="record" title="Save a copy in history"><i data-icon="bookmark"></i>Save version</button></div>
+</article>
+</div>
+<details class="panel" id="integrity"><summary><h2><i data-icon="shield"></i>Integrity check</h2><div class="results"><span id="citations">Citations</span><span id="numbers">Numbers</span></div><i data-icon="chevron"></i></summary><div id="audit"></div></details>
+<div class="under"><button id="quick" title="Apply basic wording and spacing edits on this device"><i data-icon="wand"></i>Quick polish without Gemini</button><button id="backup"><i data-icon="archive"></i>Back up workspace</button></div>
+</section>
+<section id="profiles" hidden>
+<div class="row between wrap"><p>Build an editable style guide from writing samples. Profiles stay in this browser.</p><div class="row"><button id="profileImport" class="outline"><i data-icon="upload"></i>Import</button><button class="primary" id="new"><i data-icon="plus"></i>New profile</button></div></div>
+<div id="profileList" class="list"></div>
+</section>
+<section id="history" hidden><div class="row between wrap"><p>Restore a previous draft and revision. The last 40 saved versions are kept locally.</p><button id="savePair" class="outline"><i data-icon="bookmark"></i>Save current draft</button></div><div id="versions" class="list"></div></section>
+</main>
+<dialog id="modal" aria-labelledby="modalTitle"><div class="row between"><h2 id="modalTitle"></h2><button id="close" aria-label="Close"><i data-icon="x"></i></button></div><div id="body"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<input type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" id="draftFile" hidden>
+<input type="file" accept=".json" id="json" hidden>
+</body></html>
