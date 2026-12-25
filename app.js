@@ -49,7 +49,7 @@ function show(title,html){
 function problem(msg){if(!$('modal').open)return message(msg);$('error').hidden=false;$('error').textContent=msg;$('error').scrollIntoView({block:'nearest'})}
 const close=()=>$('modal').close();
 $('close').onclick=close;
-$('modal').onclose=()=>{if(!$('modal').open){$('body').replaceChildren();if(controller&&$('verb'))controller.abort()}};
+$('modal').onclose=()=>{if(!$('modal').open){$('body').replaceChildren();if(activeJob==='style'||activeJob==='test')controller?.abort()}};
 function download(name,content,type='application/json'){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
@@ -168,28 +168,102 @@ $('quick').onclick=()=>{
   if(t===state.draft)return message('No basic spacing or wordiness fixes found. Connect Gemini for deeper editing.');
   applyRevision(t,'Local polish');
 };
+// Model selection and connection status only live in this tab.
+let resolvedModel='',activeJob='';
+function forgetKey(){
+  controller?.abort();key='';resolvedModel='';
+  if($('secret'))$('secret').value='';
+  $('apiState').textContent='Connect Gemini';
+}
 function geminiDialog(){
-  show('Connect Gemini','<p>Use your own <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio key</a>. The key stays in memory until you reload, leave the site or disconnect.</p><label>Gemini API key<input id="secret" type="password" autocomplete="off" placeholder="Paste your API key" spellcheck="false"></label><label>Model ID (optional)<input id="model" placeholder="Automatic · stable Gemini Flash" spellcheck="false"></label><p class="note">This browser sends requests directly to Google. Rewriting sends your draft, guide and sample statistics. Style analysis sends your samples. Only use material you have permission to share. Google’s <a target="_blank" rel="noopener noreferrer" href="https://ai.google.dev/gemini-api/terms">terms</a> and usage charges may apply. Use a restricted key on a trusted device.</p><div class="row between"><button id="disconnect" class="danger">Disconnect</button><button id="useKey" class="primary">Use for this tab</button></div>');
-  $('model').value=state.model;$('disconnect').hidden=!key;
-  if(key)$('secret').placeholder='Key in memory · paste to replace';
-  $('useKey').onclick=()=>{
-    const secret=$('secret').value.trim()||key,m=$('model').value.trim();
-    if(!secret||/\s/.test(secret))return problem('Enter your key without spaces.');
-    if(m&&!/^gemini-[a-z0-9._-]+$/i.test(m))return problem('Use a model ID beginning with gemini-.');
-    key=secret;state.model=m;$('secret').value='';save();$('apiState').textContent='Gemini settings';close();message('Key set for this tab. It will be checked on first use.');
+  if(busy)return message('Finish or cancel the current request before changing your key.');
+  show('Connect Gemini',
+    '<p>Enter a restricted <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio key</a>. It stays in memory until you reload, leave this site or disconnect.</p>'+
+    '<label>Gemini API key<input id="secret" type="password" autocomplete="off" placeholder="Paste your API key" spellcheck="false"></label>'+
+    '<label>Model ID (optional)<input id="model" placeholder="Automatic · stable Gemini Flash" spellcheck="false"></label>'+
+    '<div class="row wrap"><button class="outline link" id="testKey"><i data-icon="key"></i>Test API key</button><small>Uses one short generation</small></div>'+
+    '<p class="note" id="testStatus" role="status">The test asks Gemini to reply OK. Your draft and samples stay here.</p>'+
+    '<p class="meta">Requests go directly to Google. Rewriting sends your draft, guide and statistics. Analysis sends samples. Only share authorized material. Google’s <a target="_blank" rel="noopener noreferrer" href="https://ai.google.dev/gemini-api/terms">terms</a> and charges may apply.</p>'+
+    '<div class="row between wrap"><button id="disconnect" class="danger">Disconnect</button><button id="useKey" class="primary">Use for this tab</button></div>');
+  const input=$('secret'),model=$('model'),test=$('testKey'),use=$('useKey'),status=$('testStatus');
+  const info='The test asks Gemini to reply OK. Your draft and samples stay here.';
+  let verified='';
+  model.value=state.model;$('disconnect').hidden=!key;
+  if(key)input.placeholder='Key in memory · paste to replace';
+  function feedback(text,kind='note'){status.textContent=text;status.className=kind}
+  if(key&&resolvedModel)feedback('Last successful model · '+resolvedModel+'. Test again to check current access.');
+  input.oninput=model.oninput=()=>{verified='';$('error').hidden=true;feedback(info)};
+  function read(){
+    const secret=input.value.trim()||key,m=model.value.trim();
+    if(!secret||/\s/.test(secret)){feedback('Enter an API key without spaces.','danger');input.focus();return}
+    if(m&&!/^gemini-[a-z0-9._-]+$/i.test(m)){feedback('Use a model ID beginning with gemini- or leave it blank.','danger');model.focus();return}
+    return {secret,m};
+  }
+  test.onclick=async()=>{
+    if(activeJob==='test'){controller.abort();return}
+    if(busy)return;
+    const pair=read();if(!pair)return;
+    verified='';input.disabled=model.disabled=use.disabled=true;
+    const start=performance.now();
+    try{
+      const res=await callGemini(test,'test',undefined,{key:pair.secret,model:pair.m,progress:status});
+      if(!res||!test.isConnected)return;
+      verified=res.model;
+      feedback('✓ Key works · '+verified+' replied in '+((performance.now()-start)/1000).toFixed(1)+' s. Select “Use for this tab” to continue.','note');
+    }finally{input.disabled=model.disabled=use.disabled=false}
   };
-  $('disconnect').onclick=()=>{controller?.abort();key='';$('apiState').textContent='Connect Gemini';close();message('Key removed from this tab.')};
+  use.onclick=()=>{
+    const pair=read();if(!pair||busy)return;
+    resolvedModel=verified;key=pair.secret;state.model=pair.m;input.value='';save();
+    $('apiState').textContent=verified?'Gemini connected':'Gemini settings';
+    close();message(verified?'Connected to '+verified+'.':'Key set for this tab. Test it anytime in Gemini settings.');
+  };
+  $('disconnect').onclick=()=>{forgetKey();close();message('Key removed from this tab.')};
 }
 $('connect').onclick=geminiDialog;
-async function callGemini(button,task,payload){
+async function callGemini(button,task,payload,options={}){
   if(busy)return;
-  busy=true;controller=new AbortController();const {signal}=controller;
-  const timer=setTimeout(()=>controller?.abort(),120000);
-  let old=button.innerHTML;button.textContent='Cancel request';const cancel=()=>controller.abort();
-  button.addEventListener('click',cancel);
-  try{return await core.gemini({key,model:state.model,task,payload,signal})}
-  catch(err){if(button.isConnected)problem(err.message)}
-  finally{busy=false;clearTimeout(timer);controller=null;button.removeEventListener('click',cancel);button.innerHTML=old;if(task==='write')updateOptions()}
+  busy=true;activeJob=task;
+  const current=controller=new AbortController(),{signal}=current;
+  const isTest=task==='test',start=performance.now(),limit=isTest?20:120;
+  const timer=setTimeout(()=>current.abort(new DOMException('Timeout','TimeoutError')),limit*1000);
+  const progress=options.progress||node('p','','note');
+  if(!options.progress){
+    progress.setAttribute('role','status');
+    if(task==='write')document.querySelector('.controls').after(progress);
+    else button.parentElement.after(progress);
+  }
+  const old=button.innerHTML;
+  button.textContent=isTest?'Cancel test':'Cancel request';
+  const cancel=()=>current.abort();
+  if(!isTest)button.addEventListener('click',cancel);
+  let step='Connecting to Google';
+  const elapsed=()=>Math.floor((performance.now()-start)/1000);
+  function paint(){
+    progress.className='note';
+    progress.textContent=step+' · '+elapsed()+' s of '+limit+' s time limit';
+  }
+  function onStage(stage,m){
+    step=stage==='discover'?'Finding a Gemini model':(isTest?'Testing ':task==='style'?'Analyzing with ':'Rewriting with ')+m;
+    paint();
+  }
+  const interval=setInterval(paint,1000);
+  try{
+    const result=await core.gemini({key:options.key??key,model:options.model??(resolvedModel||state.model),task,payload,signal,onStage});
+    if(signal.aborted)return;
+    if(!isTest){resolvedModel=result.model;$('apiState').textContent='Gemini connected'}
+    return result;
+  }catch(err){
+    const detail=signal.aborted?(signal.reason?.name==='TimeoutError'?'No reply within '+limit+' seconds. Check your connection or try another model.':'Request cancelled.'):err.message;
+    if(!isTest&&!signal.aborted){resolvedModel='';$('apiState').textContent='Gemini settings'}
+    if(isTest){progress.className='danger';progress.textContent=detail}
+    else if(button.isConnected)problem(detail);
+  }finally{
+    clearInterval(interval);clearTimeout(timer);busy=false;controller=null;activeJob='';
+    button.removeEventListener('click',cancel);button.innerHTML=old;
+    if(!options.progress)progress.remove();
+    if(task==='write')updateOptions();
+  }
 }
 $('rewrite').onclick=async()=>{
   if(busy)return;
@@ -244,6 +318,7 @@ function profileDialog(p){
     }catch(err){problem(err.message)}e.target.value='';
   };
   $('analyze').onclick=async()=>{
+    if(activeJob==='style'){controller.abort();return}
     if(busy)return;
     if(!samples.value.trim())return problem('Add some writing samples first.');
     if(!key)return problem('Save this profile first, then connect Gemini and reopen the profile to analyze your samples.');
@@ -286,7 +361,7 @@ $('settings').onclick=()=>{
   $('reset').onclick=()=>{
     if(locked||!db)return problem('Storage unavailable or changed. Reload before clearing.');
     if(!confirm('Permanently remove this site’s drafts, history, profiles and samples from this browser?'))return;
-    controller?.abort();key='';$('apiState').textContent='Connect Gemini';state={...initial(),generation:state.generation};save();loadEditors();close();page('studio');
+    forgetKey();state={...initial(),generation:state.generation};save();loadEditors();close();page('studio');
   };
 };
 let importing;
@@ -307,10 +382,10 @@ $('json').onchange=async e=>{
     const data=validate(JSON.parse(await file.text()));
     if(importing==='profile'){state.profiles.unshift(data);state.profile=data.id;save();updateOptions();profiles();message('Profile imported.');return}
     if(!confirm('Replace this workspace with the backup? Export your current work first if you want to keep it.'))return;
-    state=data;save();loadEditors();close();page('studio');message('Backup loaded.');
+    resolvedModel='';state=data;save();loadEditors();close();page('studio');message('Backup loaded.');
   }catch{problem('Choose a valid ScholarScript '+importing+' JSON file.')}finally{e.target.value=''}
 };
-window.addEventListener('pagehide',()=>{key='';if($('secret'))$('secret').value='';$('apiState').textContent='Connect Gemini';controller?.abort()});
+window.addEventListener('pagehide',()=>{forgetKey();if($('secret'))close()});
 document.body.inert=true;
 openDesk().then(value=>{if(value)state=value;status(value?'Saved locally':'Autosave on')}).catch(()=>{locked=true;status('Storage unavailable. Export a backup.',true)}).finally(()=>{loadEditors();document.body.inert=false});
 })();
